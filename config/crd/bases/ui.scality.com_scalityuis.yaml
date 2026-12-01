@@ -1412,6 +1412,12 @@ spec:
                       the embedded Guardian AI assistant. It is used as the iframe src and as
                       the postMessage target origin.
                     type: string
+                  telemetryLogsUrl:
+                    description: |-
+                      TelemetryLogsURL is the URL, absolute or relative to the UI origin, of the
+                      OTLP/HTTP logs endpoint the shell sends page views to. When empty, the
+                      shell sends no telemetry.
+                    type: string
                 type: object
             required:
             - image

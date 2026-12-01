@@ -207,6 +207,11 @@ type UIConfig struct {
 	// the postMessage target origin.
 	GuardianOrigin string `json:"guardianOrigin,omitempty"`
 
+	// TelemetryLogsURL is the URL, absolute or relative to the UI origin, of the
+	// OTLP/HTTP logs endpoint the shell sends page views to. When empty, the
+	// shell sends no telemetry.
+	TelemetryLogsURL string `json:"telemetryLogsUrl,omitempty"`
+
 	// Favicon specifies the favicon for the UI
 	// +kubebuilder:default="/favicon.ico"
 	Favicon string `json:"favicon,omitempty"`
