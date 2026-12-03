@@ -29,6 +29,8 @@ import (
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"sigs.k8s.io/e2e-framework/klient"
 	"sigs.k8s.io/e2e-framework/klient/k8s/resources"
@@ -410,9 +412,15 @@ func GetActiveReplicaSet(ctx context.Context, client klient.Client, namespace, d
 
 // deploymentRolledOut reports, like `kubectl rollout status`, whether the
 // Deployment controller has observed the latest spec and every replica runs it,
-// and whether the replaced pods are gone: newer Kubernetes versions write the
-// Deployment status again when they finish terminating.
-func deploymentRolledOut(ctx context.Context, client klient.Client, d *appsv1.Deployment) error {
+// and whether the replaced pods are gone and counted as gone: newer Kubernetes
+// versions write the Deployment status again until status.terminatingReplicas
+// is back to zero. That field is newer than the vendored k8s.io/api, so it is
+// read from the unstructured object.
+func deploymentRolledOut(ctx context.Context, client klient.Client, u *unstructured.Unstructured) error {
+	d := &appsv1.Deployment{}
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.Object, d); err != nil {
+		return fmt.Errorf("failed to convert deployment: %w", err)
+	}
 	if d.Status.ObservedGeneration < d.Generation {
 		return fmt.Errorf("generation %d not observed yet (observed %d)", d.Generation, d.Status.ObservedGeneration)
 	}
@@ -434,6 +442,13 @@ func deploymentRolledOut(ctx context.Context, client klient.Client, d *appsv1.De
 			return fmt.Errorf("pod %s still terminating", pod.Name)
 		}
 	}
+	terminating, found, err := unstructured.NestedInt64(u.Object, "status", "terminatingReplicas")
+	if err != nil {
+		return fmt.Errorf("failed to read status.terminatingReplicas: %w", err)
+	}
+	if found && terminating > 0 {
+		return fmt.Errorf("status.terminatingReplicas=%d", terminating)
+	}
 	return nil
 }
 
@@ -444,7 +459,8 @@ func WaitForDeploymentStable(ctx context.Context, client klient.Client, namespac
 	var lastErr error
 
 	err := wait.PollUntilContextTimeout(ctx, DefaultPollInterval, timeout, true, func(ctx context.Context) (bool, error) {
-		deployment := &appsv1.Deployment{}
+		deployment := &unstructured.Unstructured{}
+		deployment.SetGroupVersionKind(appsv1.SchemeGroupVersion.WithKind("Deployment"))
 		if err := client.Resources(namespace).Get(ctx, deploymentName, namespace, deployment); err != nil {
 			lastErr = err
 			return false, nil
