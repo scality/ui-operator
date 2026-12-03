@@ -31,6 +31,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"sigs.k8s.io/e2e-framework/klient"
+	"sigs.k8s.io/e2e-framework/klient/k8s/resources"
 )
 
 const (
@@ -407,12 +408,51 @@ func GetActiveReplicaSet(ctx context.Context, client klient.Client, namespace, d
 	return &activeRS[0], nil
 }
 
-// WaitForDeploymentStable waits for a Deployment to have exactly one active ReplicaSet
+// deploymentRolledOut reports, like `kubectl rollout status`, whether the
+// Deployment controller has observed the latest spec and every replica runs it,
+// and whether the replaced pods are gone: newer Kubernetes versions write the
+// Deployment status again when they finish terminating.
+func deploymentRolledOut(ctx context.Context, client klient.Client, d *appsv1.Deployment) error {
+	if d.Status.ObservedGeneration < d.Generation {
+		return fmt.Errorf("generation %d not observed yet (observed %d)", d.Generation, d.Status.ObservedGeneration)
+	}
+	desired := int32(1)
+	if d.Spec.Replicas != nil {
+		desired = *d.Spec.Replicas
+	}
+	if d.Status.UpdatedReplicas != desired || d.Status.Replicas != desired || d.Status.AvailableReplicas != desired {
+		return fmt.Errorf("rollout in progress: desired=%d updated=%d total=%d available=%d",
+			desired, d.Status.UpdatedReplicas, d.Status.Replicas, d.Status.AvailableReplicas)
+	}
+	var pods corev1.PodList
+	if err := client.Resources(d.Namespace).List(ctx, &pods,
+		resources.WithLabelSelector(metav1.FormatLabelSelector(d.Spec.Selector))); err != nil {
+		return fmt.Errorf("failed to list pods: %w", err)
+	}
+	for _, pod := range pods.Items {
+		if pod.DeletionTimestamp != nil {
+			return fmt.Errorf("pod %s still terminating", pod.Name)
+		}
+	}
+	return nil
+}
+
+// WaitForDeploymentStable waits for a Deployment's rollout to complete and
+// returns its only active ReplicaSet.
 func WaitForDeploymentStable(ctx context.Context, client klient.Client, namespace, deploymentName string, timeout time.Duration) (*appsv1.ReplicaSet, error) {
 	var activeRS *appsv1.ReplicaSet
 	var lastErr error
 
 	err := wait.PollUntilContextTimeout(ctx, DefaultPollInterval, timeout, true, func(ctx context.Context) (bool, error) {
+		deployment := &appsv1.Deployment{}
+		if err := client.Resources(namespace).Get(ctx, deploymentName, namespace, deployment); err != nil {
+			lastErr = err
+			return false, nil
+		}
+		if err := deploymentRolledOut(ctx, client, deployment); err != nil {
+			lastErr = err
+			return false, nil
+		}
 		rs, err := GetActiveReplicaSet(ctx, client, namespace, deploymentName)
 		if err != nil {
 			lastErr = err
