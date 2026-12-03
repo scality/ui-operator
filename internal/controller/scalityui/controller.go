@@ -58,6 +58,9 @@ func createConfigJSON(scalityui *uiscalitycomv1alpha1.ScalityUI) ([]byte, error)
 		if scalityui.Spec.UIConfig.GuardianOrigin != "" {
 			configOutput["guardianOrigin"] = scalityui.Spec.UIConfig.GuardianOrigin
 		}
+		if scalityui.Spec.UIConfig.TelemetryLogsURL != "" {
+			configOutput["telemetryLogsUrl"] = scalityui.Spec.UIConfig.TelemetryLogsURL
+		}
 	} else {
 		configOutput["canChangeInstanceName"] = false
 		configOutput["canChangeLanguage"] = false

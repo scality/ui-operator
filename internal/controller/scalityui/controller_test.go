@@ -963,6 +963,7 @@ var _ = Describe("ScalityUI Shell Features", func() {
 				Expect(config["canChangeLanguage"]).To(Equal(false))
 				Expect(config["canUseGuardian"]).To(Equal(false))
 				Expect(config).NotTo(HaveKey("guardianOrigin"))
+				Expect(config).NotTo(HaveKey("telemetryLogsUrl"))
 				Expect(config["favicon"]).To(Equal("/favicon.ico"))
 
 				Expect(lightTheme["type"]).To(Equal("core-ui"))
@@ -1012,6 +1013,7 @@ var _ = Describe("ScalityUI Shell Features", func() {
 					CanChangeLanguage:     &[]bool{true}[0],
 					CanUseGuardian:        &[]bool{true}[0],
 					GuardianOrigin:        "https://guardian.example.com",
+					TelemetryLogsURL:      "/api/maestro/otlp/v1/logs",
 					Favicon:               "/custom/favicon.ico",
 				}
 
@@ -1039,6 +1041,7 @@ var _ = Describe("ScalityUI Shell Features", func() {
 				Expect(config["canChangeLanguage"]).To(Equal(true))
 				Expect(config["canUseGuardian"]).To(Equal(true))
 				Expect(config["guardianOrigin"]).To(Equal("https://guardian.example.com"))
+				Expect(config["telemetryLogsUrl"]).To(Equal("/api/maestro/otlp/v1/logs"))
 				Expect(config["favicon"]).To(Equal("/custom/favicon.ico"))
 
 				By("Verifying custom navigation structure")
